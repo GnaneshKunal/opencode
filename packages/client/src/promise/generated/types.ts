@@ -433,6 +433,13 @@ export type PersistentPtyHandoff = { directory: string; instanceID: string; tick
 
 export type BlobListCursor = string
 
+export type BrowserTunnelToken = {
+  ticket: string
+  expiresIn: number
+  protocol: 1
+  path: "/api/experimental/browser/tunnel"
+}
+
 export type AutomationID = string
 
 export type AutomationTriggerAt = { type: "at"; at: string; tz?: string }
@@ -5471,7 +5478,21 @@ export type ExperimentalBlobRemoveInput = { readonly blobID: string }
 
 export type ExperimentalBlobRemoveOutput = void
 
-export type ExperimentalBrowserTunnelOutput = boolean
+export type ExperimentalBrowserTunnelTokenInput = {
+  readonly "x-opencode-ticket"?: string | undefined
+  readonly connectionID: string
+  readonly protocol: 1
+}
+
+export type ExperimentalBrowserTunnelTokenOutput = BrowserTunnelToken
+
+export type ExperimentalBrowserTunnelGrantInput = {
+  readonly connectionID: string
+  readonly target: { readonly host: string; readonly port: number }
+  readonly ports?: ReadonlyArray<number> | undefined
+}
+
+export type ExperimentalBrowserTunnelGrantOutput = void
 
 export type ExperimentalAutomationCreateInput = {
   readonly sessionID?: string | undefined
