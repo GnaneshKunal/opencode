@@ -10,7 +10,11 @@ use opencode_kit::servers::ServerKey;
 use super::{header, page};
 use crate::host::SettingsHost;
 use crate::jobs::{SettingsJob, SettingsRequest};
+#[cfg(not(target_arch = "wasm32"))]
+use crate::preferences::RowDescription;
 use crate::preferences::{self, PreferenceKey, PreferencePage, PreferenceRow};
+#[cfg(not(target_arch = "wasm32"))]
+use crate::{Choice as _, DictationFeedback};
 use crate::{Settings, list};
 
 /// Explicit save state machine for the server-backed `mcp_apps` toggle.
@@ -107,6 +111,16 @@ pub const PREFERENCES: &[PreferenceRow] = &[
     exp_switch("settings-home-folder", "home-folder-switch", key!("rune.settings.experimental.row.homeFolder.title"), key!("rune.settings.experimental.row.homeFolder.description"), Settings::home_folder, |x, on| x.home_folder = Some(on), "home folder directory no project default new session pin"),
     exp_switch("settings-sidebar-needs-attention", "sidebar-needs-attention-switch", key!("rune.settings.experimental.row.sidebarNeedsAttention.title"), key!("rune.settings.experimental.row.sidebarNeedsAttention.description"), |s| s.new_navigation.needs_attention_only, |x, on| x.new_navigation.needs_attention_only = on, "sidebar unread needs attention status group recent ordering"),
     exp_switch("settings-catalog-mentions", "catalog-mentions-switch", key!("rune.settings.experimental.row.catalogMentions.title"), key!("rune.settings.experimental.row.catalogMentions.description"), Settings::catalog_mentions, |x, on| x.catalog_mentions = Some(on), "composer @ mention project model provider folder autocomplete"),
+    #[cfg(not(target_arch = "wasm32"))]
+    PreferenceRow::choice::<DictationFeedback>(
+        PreferencePage::Experimental,
+        PreferenceKey::new("settings-dictation-feedback", "dictation-feedback-select"),
+        key!("rune.settings.experimental.row.dictationFeedback.title"),
+        RowDescription::Static(key!("rune.settings.experimental.row.dictationFeedback.description")),
+        |s| s.dictation_feedback().name(),
+        |x, id| x.dictation_feedback = Some(DictationFeedback::parse(Some(id))),
+    )
+    .keywords("dictation voice hex microphone waveform meter dot scope compact levels"),
     #[cfg(target_os = "macos")]
     exp_switch("settings-styled-menus", "styled-menus-switch", key!("rune.settings.experimental.row.styledMenus.title"), key!("rune.settings.experimental.row.styledMenus.description"), Settings::styled_menus, |x, on| x.styled_menus = Some(on), "styled menus drawn popover native nsmenu context menu"),
 ];
