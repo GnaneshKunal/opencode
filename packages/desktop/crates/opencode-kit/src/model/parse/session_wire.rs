@@ -14,7 +14,7 @@ use super::lenient::{Atom, KeyStr, drain_seq, lenient_arms, map_visitor, seq_vis
 use crate::json::lenient::{StrictIgnored, StrictLenientStr, strict_map};
 use crate::model::intern::intern_model_parts_opt;
 use crate::model::{
-    BrowserGrant, InternedDir, ModelRef, OptInternedStr, OptParentId, OptTimestamp, SessionCold,
+    InternedDir, ModelRef, OptInternedStr, OptParentId, OptTimestamp, SessionCold,
     SessionInfo, SessionOutcome, SharedStr, intern_agent_opt, intern_directory, intern_parent_opt,
     intern_project,
 };
@@ -149,39 +149,6 @@ map_visitor!('de, WireTime, WireTime::default(), |map| {
     Ok(out)
 });
 
-struct WirePermissionRule(bool);
-
-map_visitor!('de, WirePermissionRule, WirePermissionRule(false), |map| {
-    let mut action_browser = false;
-    let mut resource_star = false;
-    let mut effect_allow = false;
-    while let Some(k) = map.next_key::<KeyStr<'de>>()? {
-        match &*k {
-            "action" => action_browser = map.next_value::<Atom<'de>>()?.as_str() == Some("browser"),
-            "resource" => resource_star = map.next_value::<Atom<'de>>()?.as_str() == Some("*"),
-            "effect" => effect_allow = map.next_value::<Atom<'de>>()?.as_str() == Some("allow"),
-            _ => {
-                map.next_value::<IgnoredAny>()?;
-            }
-        }
-    }
-    Ok(WirePermissionRule(action_browser && resource_star && effect_allow))
-});
-
-struct WirePermissions(BrowserGrant);
-
-seq_visitor!('de, WirePermissions, WirePermissions(BrowserGrant::Free), |seq| {
-    let mut held = false;
-    while let Some(WirePermissionRule(matched)) = seq.next_element()? {
-        if matched {
-            held = true;
-            drain_seq(seq)?;
-            break;
-        }
-    }
-    Ok(WirePermissions(if held { BrowserGrant::Held } else { BrowserGrant::Free }))
-});
-
 #[derive(Default)]
 struct WireCursor(Option<String>);
 
@@ -211,7 +178,6 @@ struct SessionFields {
     custom_outcome: Option<Box<str>>,
     revert: Option<Box<str>>,
     fork_source: OptParentId,
-    browser: BrowserGrant,
 }
 
 impl Default for SessionFields {
@@ -230,7 +196,6 @@ impl Default for SessionFields {
             custom_outcome: None,
             revert: None,
             fork_source: OptParentId::NONE,
-            browser: BrowserGrant::Free,
         }
     }
 }
@@ -288,9 +253,6 @@ impl SessionFields {
             "metadata" => {
                 map.next_value::<IgnoredAny>()?;
             }
-            "permissions" => {
-                self.browser = map.next_value::<WirePermissions>()?.0;
-            }
             _ => {
                 map.next_value::<IgnoredAny>()?;
             }
@@ -315,7 +277,6 @@ impl SessionFields {
             created: self.time.created,
             outcome: self.outcome,
             cold: SessionCold::pack(self.revert, self.custom_outcome, self.time.archived, self.fork_source),
-            browser: self.browser,
         };
         info.set_workspace_id(self.location.1);
         info
@@ -438,11 +399,10 @@ fn parse_session_str(text: &str) -> Result<Option<SessionInfo>, serde_json::Erro
 }
 
 impl SessionInfo {
-    /// Empty session as decoded from a `null`/empty wire body (`BrowserGrant::Free`, matching
-    /// `parse_session(&Value::Null)` rather than `SessionInfo::default()`'s `Unread`).
+    /// Empty session as decoded from a `null`/empty wire body.
     #[inline]
     pub(crate) fn empty_wire() -> Self {
-        Self { browser: BrowserGrant::Free, ..Self::default() }
+        Self::default()
     }
 
     /// Streams raw UTF-8 JSON bytes for a session list (`[...]` or `{"data":[...]}`) directly into
