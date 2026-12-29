@@ -66,7 +66,23 @@ fn browser_note_cards(s: &mut App) {
     }
 }
 
+/// `--scene browser-pairing`: shows the in-pane one-click external browser pairing banner.
+fn browser_pairing(s: &mut App) {
+    if !crate::storage::on_disk() {
+        crate::storage::set(
+            "plugin.browser",
+            "preferences",
+            r#"{"linksInOpenCode":false,"agentPages":true,"advanced":false,"welcomed":true}"#.to_owned(),
+        );
+        crate::plugin_host::services::store::store_changed("browser", "preferences");
+    }
+    scene(s);
+    s.kernel.slots.get_mut(&super::prompts::BROWSER_PROMPTS).pairing.state =
+        super::browse::PairingState::Offer { firefox: false };
+}
+
 rune_register::register!(crate::scenes::SCENE_LIST: crate::scenes::Scene = [
     ("browser", scene),
     ("browser-note-cards", browser_note_cards),
+    ("browser-pairing", browser_pairing),
 ]);
