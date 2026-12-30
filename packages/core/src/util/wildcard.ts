@@ -3,21 +3,26 @@ export * as Wildcard from "./wildcard.js"
 /** Windows matches without case by default; `ignoreCase` overrides that per call (e.g. macOS file rules, or Linux sandboxes on Windows). */
 export function match(input: string, pattern: string, ignoreCase = process.platform === "win32") {
   if (pattern === "*") return true
-  const text = normalize(input, ignoreCase)
-  const pat = normalize(pattern, ignoreCase)
+  const text = input.includes("\\") ? input.replaceAll("\\", "/") : input
+  const pat = pattern.includes("\\") ? pattern.replaceAll("\\", "/") : pattern
   // A trailing " *" also matches the bare prefix without trailing arguments, matching `( .*)?`.
-  if (pat.endsWith(" *")) return matchGlob(text, pat.slice(0, -2)) || matchGlob(text, pat)
-  return matchGlob(text, pat)
+  if (pat.endsWith(" *")) return matchGlob(text, pat.slice(0, -2), ignoreCase) || matchGlob(text, pat, ignoreCase)
+  return matchGlob(text, pat, ignoreCase)
 }
 
-function normalize(value: string, ignoreCase: boolean) {
-  const slashed = value.includes("\\") ? value.replaceAll("\\", "/") : value
-  return ignoreCase ? slashed.toLowerCase() : slashed
+// ECMA-262 non-unicode RegExp `/i` Canonicalize: fold each UTF-16 code unit independently so context-sensitive
+// lowercasing (e.g. Greek final sigma `Σ`) and length-changing folds (e.g. `İ`) cannot drift from `/si`.
+function fold(code: number) {
+  if (code < 128) return code >= 97 && code <= 122 ? code - 32 : code
+  const upper = String.fromCharCode(code).toUpperCase()
+  if (upper.length !== 1) return code
+  const next = upper.charCodeAt(0)
+  return next < 128 ? code : next
 }
 
 // Two-pointer wildcard match over UTF-16 code units (`*` = any run including newlines, `?` = any single unit).
 // Runs in O(N * M) worst case with no regex compilation or exponential backtracking.
-function matchGlob(text: string, pattern: string) {
+function matchGlob(text: string, pattern: string, ignoreCase: boolean) {
   let ti = 0
   let pi = 0
   let star = -1
@@ -30,7 +35,8 @@ function matchGlob(text: string, pattern: string) {
         retry = ti
         continue
       }
-      if (pc === 63 || pc === text.charCodeAt(ti)) {
+      const tc = text.charCodeAt(ti)
+      if (pc === 63 || pc === tc || (ignoreCase && fold(pc) === fold(tc))) {
         pi++
         ti++
         continue
